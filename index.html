@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Tulipán Trucking Portal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f3f4f6;color:#111827}.top{background:#111827;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:20px;font-weight:800}.wrap{max-width:1180px;margin:24px auto;padding:0 16px}.login{max-width:460px;margin:52px auto}.card{background:#fff;padding:22px;border-radius:16px;box-shadow:0 3px 16px rgba(0,0,0,.08);margin-bottom:16px}h1,h2{margin-top:0}.muted{color:#6b7280;font-size:14px}.field{margin-top:14px}label{display:block;font-weight:700;margin-bottom:6px}input,select,textarea{width:100%;padding:13px;border:1px solid #d1d5db;border-radius:10px;font-size:16px}button{border:0;border-radius:10px;background:#0f766e;color:#fff;padding:12px 16px;font-weight:800;cursor:pointer}button.full{width:100%;margin-top:18px}.error,.ok{padding:11px 12px;border-radius:10px;margin:12px 0}.error{background:#fee2e2;color:#991b1b}.ok{background:#dcfce7;color:#166534}.hidden{display:none!important}.nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.nav button{background:#e5e7eb;color:#111827}.nav button.active{background:#111827;color:#fff}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.metric{font-size:28px;font-weight:800}.who{font-size:14px}.logout{background:#374151;padding:8px 10px}table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e5e7eb;text-align:left;font-size:14px}@media(max-width:640px){.wrap{margin-top:12px}.login{margin-top:20px}.card{padding:18px}.brand{font-size:18px}}
+</style>
+</head>
+<body>
+<div class="top"><div class="brand">Tulipán Trucking Portal</div><div id="who" class="who"></div></div>
+<div class="wrap">
+<section id="loginView" class="card login">
+<h1>Login</h1><p class="muted">ADMIN / DISPATCH / DRIVER</p>
+<div id="msg"></div>
+<div class="field"><label>Username / Email</label><input id="email" type="email" autocomplete="username" placeholder="name@company.com"></div>
+<div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password"></div>
+<button id="loginBtn" class="full">LOGIN</button>
+</section>
+<section id="appView" class="hidden"><div id="nav" class="nav"></div><div id="content"></div></section>
+</div>
+<script>
+const SUPABASE_URL='https://yzjrqbceekrsvydenoxc.supabase.co';
+const API_KEY='sb_publishable_iMY5IdLzQPTgG3S-EZxsNg_Cb_MmJaO';
+const $=id=>document.getElementById(id); let profile=null;
+function showMsg(text,good=false){$('msg').innerHTML='<div class="'+(good?'ok':'error')+'">'+text+'</div>'}
+function token(){return localStorage.getItem('tt_access_token')||''}
+async function api(path,opts={}){const headers=Object.assign({'apikey':API_KEY,'Content-Type':'application/json'},opts.headers||{});if(token())headers.Authorization='Bearer '+token();const r=await fetch(SUPABASE_URL+path,Object.assign({},opts,{headers}));let body=null;try{body=await r.json()}catch{body=await r.text()}if(!r.ok)throw new Error(body?.message||body?.error_description||body?.error||('Request failed '+r.status));return body}
+async function login(){showMsg('Signing in...',true);try{const data=await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email').value.trim(),password:$('password').value})});localStorage.setItem('tt_access_token',data.access_token);localStorage.setItem('tt_refresh_token',data.refresh_token||'');await loadProfile()}catch(e){localStorage.removeItem('tt_access_token');showMsg(e.message)}}
+async function loadProfile(){try{const user=await api('/auth/v1/user');const rows=await api('/rest/v1/profiles?select=user_id,full_name,role,driver_id&user_id=eq.'+encodeURIComponent(user.id));if(!Array.isArray(rows)||!rows.length)throw new Error('This account has no portal profile. Contact an ADMIN.');profile=rows[0];renderApp()}catch(e){showMsg(e.message)}}
+function renderApp(){$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('who').innerHTML=(profile.full_name||'User')+' · <b>'+profile.role+'</b> <button class="logout" onclick="logout()">Log Out</button>';const admin=['Dashboard','Dispatch','Jobs','My Fleet','Haulers & Drivers','Tickets','Weekly Prices','Weekly Billing','Mako Soils','Users & Access'];const dispatch=['Dashboard','Dispatch','Jobs','My Fleet','Haulers & Drivers','Tickets'];const driver=['My Dispatch','Upload Ticket','My Tickets','My Documents'];const tabs=profile.role==='ADMIN'?admin:profile.role==='DISPATCH'?dispatch:driver;$('nav').innerHTML=tabs.map((t,i)=>'<button data-tab="'+t+'" class="'+(i===0?'active':'')+'">'+t+'</button>').join('');document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>openTab(b.dataset.tab));openTab(tabs[0])}
+function logout(){localStorage.clear();location.reload()}
+async function count(table){try{const r=await fetch(SUPABASE_URL+'/rest/v1/'+table+'?select=id',{method:'HEAD',headers:{apikey:API_KEY,Authorization:'Bearer '+token(),Prefer:'count=exact'}});const cr=r.headers.get('content-range')||'*/0';return cr.split('/')[1]||0}catch{return 0}}
+async function openTab(tab){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='Dashboard'){const [j,t,d,h]=await Promise.all([count('jobs'),count('tickets'),count('drivers'),count('haulers')]);$('content').innerHTML='<h1>Dashboard</h1><div class="grid"><div class="card"><div class="muted">Jobs</div><div class="metric">'+j+'</div></div><div class="card"><div class="muted">Tickets</div><div class="metric">'+t+'</div></div><div class="card"><div class="muted">Drivers</div><div class="metric">'+d+'</div></div><div class="card"><div class="muted">Haulers</div><div class="metric">'+h+'</div></div></div><div class="card"><b>Workflow</b><p>Dispatch → Tickets → Weekly Prices → Weekly Billing → Revenue</p></div>';return}
+const copy={
+'Dispatch':'Create and assign daily work to trucks and drivers.','Jobs':'Customers, projects, materials, loading and dump sites.','My Fleet':'Tulipán-owned trucks and assigned drivers.','Haulers & Drivers':'Outside haulers, trucks, drivers, insurance and documents.','Tickets':'Review ticket photos/PDFs and approve or reject them.','Weekly Prices':'Customer Price, Truck Price, Material Cost and Material Sale by week.','Weekly Billing':'Tickets grouped by Customer → Job → Week Ending.','Mako Soils':'Inbound, outbound, disposal, material sales, inventory and separate Mako billing.','Users & Access':'ADMIN creates ADMIN, DISPATCH and DRIVER accounts.','My Dispatch':'Only your assigned work appears here.','Upload Ticket':'Take a photo or upload a PDF for the assigned job.','My Tickets':'View your own submitted tickets and their status.','My Documents':'Upload COI, W-9, CDL, registration and other required documents.'};$('content').innerHTML='<h1>'+tab+'</h1><div class="card"><p>'+copy[tab]+'</p><p class="muted">This module is connected next as we activate the workflow step by step.</p></div>'}
+$('loginBtn').onclick=login;$('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+if(token())loadProfile();
+</script>
+</body></html>
